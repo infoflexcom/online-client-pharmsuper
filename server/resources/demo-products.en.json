@@ -1,0 +1,26 @@
+{
+  "paracetamol": {
+    "name": "Paracetamol 500 mg",
+    "category": "Medicines",
+    "unit": "Pack",
+    "drugCategory": "Analgesic",
+    "dosageForm": "Tablet"
+  },
+  "amlodipine": {
+    "name": "Amlodipine 5 mg",
+    "category": "Medicines",
+    "unit": "Pack",
+    "drugCategory": "Antihypertensive",
+    "dosageForm": "Tablet"
+  },
+  "rice": {
+    "name": "Long grain rice 1 kg",
+    "category": "Groceries",
+    "unit": "Bag"
+  },
+  "water": {
+    "name": "Bottled water 500 ml",
+    "category": "Drinks",
+    "unit": "Bottle"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "infoflex",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/client/electron/main.cjs",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsc && node tools/copy-migrations.mjs && node tools/build-client.mjs",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "npm run build && node dist/server/src/main.js migrate",
+    "db:seed": "npm run build && node dist/server/src/main.js seed-demo",
+    "start": "npm run build && node dist/server/src/main.js",
+    "test": "npm run build && node --test \"dist/server/test/*.test.js\"",
+    "admin:init": "npm run build && node dist/server/src/main.js init-admin",
+    "db:restore": "npm run build && node dist/server/src/main.js restore-backup",
+    "load:seed": "npm run build && node tools/seed-load-test.mjs",
+    "load:test": "node tools/load-test.mjs",
+    "desktop": "npm run build && electron dist/client/electron/main.cjs",
+    "package:win": "npm run build && electron-builder --config installer/electron-builder.yml --win nsis --x64",
+    "test:ui": "npm run build && node --test \"dist/server/test/browser/*.test.js\""
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@node-rs/argon2": "2.2.2",
+    "csv-parse": "7.0.3",
+    "lucide-react": "1.90.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "9.3.26",
+    "write-excel-file": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "pngjs": "7.0.0",
+    "typescript": "5.9.3"
+  }
+}

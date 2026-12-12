@@ -1,0 +1,46 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run package:win -- --publish never 2>&1 | Tee-Object -FilePath package-win.log
+          if ($LASTEXITCODE -ne 0) { Get-Content package-win.log -Tail 100; exit $LASTEXITCODE }
+      - name: Windows install, first-run and uninstall smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/windows-installer-smoke.ps1
+      - name: Upload Windows smoke diagnostics
+        if: runner.os == 'Windows' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-smoke-diagnostics-${{ github.run_id }}
+          path: windows-smoke-artifacts/**
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload Windows installer
+        if: runner.os == 'Windows' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Infoflex-Windows-Installer
+          path: release/Infoflex-Setup-*.exe
+          if-no-files-found: error

@@ -1,0 +1,31 @@
+# Dependencies and generated files
+node_modules/
+.venv/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Machine-specific settings, credentials and store data
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.pem
+/data/
+backups/
+*.before-restore-*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+logs/
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

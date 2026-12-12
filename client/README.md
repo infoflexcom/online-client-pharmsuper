@@ -1,0 +1,11 @@
+# Infoflex client
+
+The Electron Windows client loads the same-origin React UI served by the Admin PC; neither the desktop shell nor browser UI opens SQLite. Configure `INFOFLEX_SERVER_URL` for a remote server. HTTPS uses the configured server certificate and Windows trust store. The supplied brand artwork is used for login, backdrop and icon.
+
+Signed-in tools follow server-issued permissions: Admin can manage staff and products/prices, import catalog files, receive/adjust stock, create orders and manage checkout; User creates retail/wholesale orders; Supervisor views stock and audit data without creating orders; Account finalises saved orders and handles returns. The server checks every operation. Product import supports CSV/XLSX with a validate/preview/confirm flow. Retail and wholesale totals use integer minor units. Admin/Account can print 58 mm, 80 mm or A4 receipts, use the system print dialog to save PDF, and reprint with a `DUPLICATE` mark. Users can print order slips for Account checkout. Admin receipt settings control store name, contact details, tax number, footer and tax rate; invoice snapshots preserve those values for reprints.
+
+Order drafts queued during a brief network outage are stored locally with a random request key and retried when connectivity returns. The server compares request digests so a retry cannot produce a second saved order. Only the server can confirm stock, invoice or payment; this queue is not a long-term offline mode and does not queue payments. Keep the user signed in and reconnect to sync queued orders.
+
+Reports provide date-range daily/monthly summaries, cashier/payment/refund breakdowns, cash audit sign-off for Admin/Supervisor, and Admin-only inventory valuation/top-seller/stock alerts. Export to CSV/XLSX or print/save report pages as PDF.
+
+`npm run build` creates ignored `dist/client/public` and Electron assets; `npm run desktop` builds and opens Electron. `npm run test:ui` exercises sign-in, staff permissions, product create/edit, stock receipt, offline order retry and split tender with a real Chromium browser. Use `INFOFLEX_TEST_BROWSER` to specify a Chromium/Chrome binary when it is not installed in the usual location.
