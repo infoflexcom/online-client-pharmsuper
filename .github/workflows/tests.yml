@@ -21,7 +21,17 @@ jobs:
       - run: npm test
       - name: Build Windows installer
         if: runner.os == 'Windows'
-        run: npm run package:win
+        shell: pwsh
+        run: |
+          npm run package:win -- --publish never 2>&1 | Tee-Object -FilePath package-win.log
+          if ($LASTEXITCODE -ne 0) { Get-Content package-win.log -Tail 120; exit $LASTEXITCODE }
+      - name: Upload Windows build diagnostics
+        if: runner.os == 'Windows' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-build-diagnostics
+          path: package-win.log
+          if-no-files-found: ignore
       - name: Windows install, first-run and uninstall smoke
         if: runner.os == 'Windows'
         shell: pwsh
