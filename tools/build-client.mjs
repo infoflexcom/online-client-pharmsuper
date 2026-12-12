@@ -39,6 +39,7 @@ copyFileSync('client/pwa/mobile.js', `${out}/mobile.js`);
 copyFileSync('client/pwa/mobile.css', `${out}/mobile.css`);
 copyFileSync('client/pwa/manifest.webmanifest', `${out}/manifest.webmanifest`);
 copyFileSync('client/pwa/sw.js', `${out}/sw.js`);
+copyFileSync('client/electron/startup.html', 'dist/client/electron/startup.html');
 // Windows ICO with a 256px PNG entry (zero width/height in the directory).
 const ico = Buffer.from([0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0]);
 ico.writeUInt32LE(emblem.length, 14);

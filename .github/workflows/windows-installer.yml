@@ -34,6 +34,22 @@ jobs:
           $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
           if (-not (Test-Path $app)) { throw "Installed executable not found at $app" }
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller was not created.' }
+          $env:INFOFLEX_SERVER_MODE = 'server'
+          $appProcess = Start-Process -FilePath $app -PassThru
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 2
+              if ($health.status -eq 'ok') { $ready = $true; break }
+            } catch { }
+          }
+          if (-not $ready) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue; throw 'Installed desktop app did not start its bundled local server.' }
+          $setup = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/setup/status'
+          if (-not $setup.needsSetup) { throw 'Clean install unexpectedly contains an Admin account.' }
+          Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue
+          Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Remove-Item Env:INFOFLEX_SERVER_MODE
           $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "Uninstaller returned $($remove.ExitCode)" }
       - uses: actions/upload-artifact@v4

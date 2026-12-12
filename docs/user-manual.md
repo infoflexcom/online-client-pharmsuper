@@ -2,7 +2,7 @@
 
 ## Scope and support status
 
-This manual covers the implemented desktop workflow and currently available mobile/dashboard and backup foundation. Server setup is still partly command-line, licensing/activation is not production-ready, and the mobile PWA does not yet provide all desktop operations. Do not use those incomplete components as if they were delivered production features.
+This manual covers the implemented desktop workflow and currently available mobile/dashboard and backup foundation. Packaged desktop first-run Admin setup is GUI-based; direct source server bootstrap remains command-line. Licensing/activation is not production-ready, and the mobile PWA does not yet provide all desktop operations. Do not use those incomplete components as if they were delivered production features.
 
 ## Sign in and accounts
 

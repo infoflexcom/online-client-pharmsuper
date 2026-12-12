@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Clock3, LogOut, Monitor, Store } from 'lucide-react';
 import en from '../../shared/resources/en.json' with { type: 'json' };
@@ -36,8 +36,36 @@ function Clock() {
   );
 }
 
+function FirstRunSetup({ localAllowed, onComplete }: { localAllowed: boolean; onComplete: () => void }) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(''); setSaving(true);
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(['storeName','username','displayName','password','confirmPassword'].map((key) => [key, String(form.get(key) ?? '')]));
+    try {
+      const response = await fetch('/api/setup/initialize', { method: 'POST', cache: 'no-store', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error?.message ?? 'Setup failed.');
+      onComplete();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Setup failed.'); }
+    finally { setSaving(false); }
+  }
+  return <section className="panel first-run"><h1>Set up your store</h1><p>Create your store identity and first Admin account. The password is hashed on the server and is never stored as plain text.</p>{!localAllowed && <p className="warning">Complete first-run setup in the Infoflex app on the server PC.</p>}<form onSubmit={submit}>
+    <label>Store name<input name="storeName" required maxLength={80} autoComplete="organization" /></label>
+    <label>Admin display name<input name="displayName" required maxLength={80} autoComplete="name" /></label>
+    <label>Admin username<input name="username" required minLength={3} maxLength={40} autoComplete="username" /></label>
+    <label>Password (12–128 characters)<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /></label>
+    <label>Confirm password<input name="confirmPassword" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /></label>
+    {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={!localAllowed || saving}>{saving ? 'Setting up…' : 'Create Admin and continue'}</button>
+  </form></section>;
+}
+
 function App() {
   const { connection, store, refresh } = useStore();
+  const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
+  const [localSetupAllowed, setLocalSetupAllowed] = useState(false);
+  useEffect(() => { let active = true; void fetch('/api/setup/status', { cache: 'no-store' }).then((r) => r.json()).then((s) => { if (active) { setSetupRequired(Boolean(s.needsSetup)); setLocalSetupAllowed(Boolean(s.localSetupAllowed)); } }).catch(() => { if (active) setSetupRequired(false); }); return () => { active = false; }; }, []);
   const auth = useSession();
   const { session } = auth;
   const [adminView, setAdminView] = useState<'accounts' | 'operations'>('accounts');
@@ -86,7 +114,11 @@ function App() {
       {licence?.status === 'EXPIRED' && <section className="licence-expired" role="alert"><h1>Update required</h1><p>{session?.user.role === 'ADMIN' ? 'Contact your vendor to renew this licence.' : 'Licence expired. Contact the Admin.'}</p></section>}
       {licencePopup && licence && <div className="licence-dialog-backdrop"><section className="licence-dialog" role="dialog" aria-modal="true" aria-labelledby="licence-dialog-title"><h2 id="licence-dialog-title">Licence reminder</h2><p>{licence.message}</p><p>Expiry date: {licence.expiryDate}</p><div><button className="primary" onClick={() => window.alert('Online and offline activation are not configured yet.')}>Renew now</button><button className="secondary" onClick={() => setLicencePopup(false)}>Remind me later</button></div></section></div>}
       <main>
-        {!session ? (
+        {setupRequired === null ? (
+          <section className="panel"><p>Checking local setup…</p></section>
+        ) : setupRequired ? (
+          <FirstRunSetup localAllowed={localSetupAllowed} onComplete={() => setSetupRequired(false)} />
+        ) : !session ? (
           <Login storeName={storeName} auth={auth} />
         ) : (
           <section className={`panel signed-in ${canManage ? 'admin' : 'staff'}`}>

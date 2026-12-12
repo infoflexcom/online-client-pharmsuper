@@ -4,7 +4,7 @@ import { permissions, type Permission } from '../../../shared/src/auth.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ErrorResponse, HealthResponse } from '../../../shared/src/contracts.js';
 import { Sessions } from '../auth/sessions.js';
-import { createUser, editUser, listUsers, resetPassword } from '../auth/users.js';
+import { createUser, editUser, listUsers, resetPassword, initialiseAdmin } from '../auth/users.js';
 import {
   finalizeOrder,
   importProducts,
@@ -33,6 +33,8 @@ import { readFile } from 'node:fs/promises';
 // exactly the same server-side guard as an operation; it never grants access.
 export const endpoints = {
   'GET /api/health': 'public',
+  'GET /api/setup/status': 'public',
+  'POST /api/setup/initialize': 'public',
   'GET /api/store': 'public',
   'GET /api/reports/summary': 'dailyTotals.view',
   'GET /api/reports/inventory': 'reports.view',
@@ -89,6 +91,8 @@ const errorStatus: Partial<Record<ErrorCode, number>> = {
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
   USERNAME_TAKEN: 409,
+  ADMIN_EXISTS: 409,
+  PASSWORD_MISMATCH: 400,
   SELF_ACCESS_CHANGE: 409,
   BODY_TOO_LARGE: 413,
   JSON_REQUIRED: 415,
@@ -165,6 +169,24 @@ export function createApi(db: DatabaseSync, logger: Logger, options: ApiOptions 
     const ttl = (expiresAt: number) =>
       response.setHeader('X-Session-TTL-Ms', Math.max(0, expiresAt - sessions.now()));
     if (rule === 'public') {
+      if (key === 'GET /api/setup/status') {
+        const initialized = Boolean(db.prepare('SELECT 1 FROM users LIMIT 1').get());
+        const remote = request.socket.remoteAddress ?? '';
+        const local = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+        return send(response, 200, { needsSetup: !initialized, localSetupAllowed: local });
+      }
+      if (key === 'POST /api/setup/initialize') {
+        const remote = request.socket.remoteAddress ?? '';
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) throw new AppError('FORBIDDEN');
+        const input = await body(request) as Record<string, unknown>;
+        if (typeof input.storeName !== 'string' || typeof input.username !== 'string' || typeof input.displayName !== 'string' ||
+            typeof input.password !== 'string' || typeof input.confirmPassword !== 'string') throw new AppError('INVALID_REQUEST');
+        if (input.password !== input.confirmPassword) throw new AppError('PASSWORD_MISMATCH');
+        await initialiseAdmin(db, input.storeName, {
+          username: input.username, displayName: input.displayName, password: input.password,
+        });
+        return send(response, 201, { initialized: true });
+      }
       if (key === 'POST /api/mobile/login') {
         if (!(request.socket as typeof request.socket & { encrypted?: boolean }).encrypted) throw new AppError('FORBIDDEN');
         const ip = request.socket.remoteAddress ?? 'unknown';

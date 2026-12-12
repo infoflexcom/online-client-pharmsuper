@@ -57,6 +57,16 @@ test('the HTTP boundary serves readiness and returns safe JSON for errors', asyn
     const address = api.address();
     assert.ok(address && typeof address !== 'string');
     const url = `http://127.0.0.1:${address.port}/api`;
+    const setupState = await fetch(`${url}/setup/status`);
+    assert.deepEqual(await setupState.json(), { needsSetup: true, localSetupAllowed: true });
+    const setupBody = { storeName: 'Quickstart Store', username: 'first.admin', displayName: 'First Admin', password: 'Install-Test-Password-Only-1234', confirmPassword: 'Install-Test-Password-Only-1234' };
+    const initialized = await fetch(`${url}/setup/initialize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(setupBody) });
+    assert.equal(initialized.status, 201);
+    assert.deepEqual(await initialized.json(), { initialized: true });
+    const setupDone = await fetch(`${url}/setup/status`);
+    assert.equal((await setupDone.json()).needsSetup, false);
+    const repeatedSetup = await fetch(`${url}/setup/initialize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(setupBody) });
+    assert.equal(repeatedSetup.status, 409, 'first-run provisioning is one-time only');
     const mobileLogin = await fetch(`${url}/mobile/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'someone', password: 'not-a-real-password' }) });
     assert.equal(mobileLogin.status, 403, 'mobile login must require TLS before credentials are processed');
     const mobileDashboard = await fetch(`${url}/mobile/dashboard`);

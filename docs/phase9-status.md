@@ -10,7 +10,7 @@
 
 ## Not delivered / limitations
 
-- The hosted Windows smoke test is not a clean Windows 10/11 VM, and does not test a separate server install; the product currently has no server Windows-service installer. No `.exe` was built on this Linux host and the hosted workflow has not run in this turn.
+- The hosted Windows workflow now attempts to install, launch the packaged app in server mode, probe local health and first-run status, and uninstall. It is not a clean Windows 10/11 VM matrix, and the workflow has not run for these changes yet; no `.exe` has been validated in this turn. The packaged server runs only while the desktop app remains open; there is no Windows service installer.
 - The package is not code-signed. A production Windows 10/11 interactive install/upgrade/uninstall test is outstanding.
 - The licence-server README remains a boundary placeholder; no online licensing server/dashboard or vendor activation-code utility exists. Phase 7 activation is incomplete.
 - The load run is short, synthetic, sandbox-specific and not a 25-client soak test on target Windows hardware; no production capacity guarantee follows from it.

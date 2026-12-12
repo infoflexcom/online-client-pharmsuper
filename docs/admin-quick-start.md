@@ -3,7 +3,7 @@
 ## First use
 
 1. Install the server on a dedicated, backed-up PC and configure HTTPS before allowing LAN or mobile access. See `.env.example` and `docs/admin-mobile.md`.
-2. Create the first Admin using `npm run admin:init` on the server PC. The current bootstrap is terminal-based; do not use default credentials.
+2. In the packaged desktop app, choose “This PC hosts my store” and complete the GUI first-run Admin setup on the server PC. For direct server operation from source, create the first Admin with `npm run admin:init`. Both routes hash the password; there are no default credentials.
 3. Start the service/app, sign in as Admin, then create named staff accounts with least-privilege roles and unique strong passwords.
 4. Configure the store identity and receipt details. Verify the currency and tax settings before taking sales.
 5. Create a manual backup from the Admin home header. Automatic backups run at server start and UTC midnight and are retained in `data/backups` (30 newest snapshots).

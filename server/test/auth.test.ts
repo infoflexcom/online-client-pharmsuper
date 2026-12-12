@@ -112,6 +112,8 @@ test('HTTP permission matrix: anonymous and every role on every endpoint and cap
       const token = role ? signedIn.json.token : undefined;
       const cases: [keyof typeof endpoints, number, unknown?][] = [
         ['GET /api/health', 200],
+        ['GET /api/setup/status', 200],
+        ['POST /api/setup/initialize', 409, { storeName: 'Store', username: 'first.admin', displayName: 'First Admin', password: 'Local-Only-Setup-Password-Check-1234', confirmPassword: 'Local-Only-Setup-Password-Check-1234' }],
         ['GET /api/store', 200],
         ['GET /api/reports/summary', role === 'ADMIN' || role === 'ACCOUNT' || role === 'SUPERVISOR' ? 400 : role ? 403 : 401],
         ['GET /api/reports/inventory', role === 'ADMIN' ? 400 : role ? 403 : 401],

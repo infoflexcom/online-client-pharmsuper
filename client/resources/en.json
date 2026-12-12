@@ -314,6 +314,9 @@
     "signedOut": "You have been signed out."
   },
   "desktopError": "The desktop app encountered an error.",
+  "serverMissing": "The local server files are missing. Repair or reinstall Infoflex.",
+  "serverStartFailed": "The local Infoflex server did not start. Check that port 4310 is available and restart the app.",
+  "invalidServerAddress": "Enter a valid HTTP or HTTPS server origin, with no path or credentials.",
   "accounts": {
     "heading": "Staff accounts",
     "subtitle": "Only Admins can create and manage staff accounts.",
