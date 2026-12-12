@@ -1,0 +1,9 @@
+// Use only against an explicitly disposable test database. Adds 50,000 named rows.
+import { openDatabase } from '../dist/server/src/db/connection.js';
+import { readConfig } from '../dist/server/src/config.js';
+import { migrate } from '../dist/server/src/db/migrate.js';
+import { hashPassword } from '../dist/server/src/db/credentials.js';
+
+if (process.env.INFOFLEX_LOAD_TEST_CONFIRM !== 'YES') throw new Error('Set INFOFLEX_LOAD_TEST_CONFIRM=YES only for a disposable test database.');
+const config=readConfig(process.env);const db=openDatabase(config.databasePath);
+try{migrate(db,config.initialSettings);const adminName=process.env.INFOFLEX_ADMIN_USERNAME;const adminPassword=process.env.INFOFLEX_ADMIN_PASSWORD;if(!adminName||!adminPassword)throw new Error('Set temporary INFOFLEX_ADMIN_USERNAME and INFOFLEX_ADMIN_PASSWORD for the isolated test instance.');if(!db.prepare('SELECT 1 FROM users WHERE username=?').get(adminName)){const role=db.prepare("SELECT id FROM roles WHERE code='ADMIN'").get().id;db.prepare('INSERT INTO users(username,display_name,role_id,password_hash) VALUES(?,?,?,?)').run(adminName,'Load Test Admin',role,await hashPassword(adminPassword));}const existing=Number(db.prepare("SELECT count(*) AS n FROM products WHERE sku LIKE 'LOADTEST-%'").get().n);if(existing>=50000){console.log('50,000 load-test products already present');process.exit(0)}if(existing!==0)throw new Error('Remove the partial load-test dataset from this disposable DB before seeding.');db.exec('BEGIN IMMEDIATE');try{const insert=db.prepare("INSERT INTO products(sku,kind,name,category,unit) VALUES(?,'MART',?,'Load test','each')");for(let i=1;i<=50000;i++)insert.run(`LOADTEST-${String(i).padStart(6,'0')}`,`Loadtest product ${String(i).padStart(6,'0')}`);db.exec('COMMIT')}catch(error){db.exec('ROLLBACK');throw error}console.log('Seeded 50,000 products into the configured DB.')}finally{db.close()}

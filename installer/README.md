@@ -1,0 +1,9 @@
+# Windows packaging (Phase 6 foundation)
+
+The Windows build is produced on a Windows GitHub Actions runner by `npm run package:win` (electron-builder + NSIS). Run the **Windows installer** workflow manually, or push a `v*` tag; the resulting `Infoflex-Setup-<version>.exe` is uploaded as a workflow artifact. The executable icon is derived from `logo-source.png` by `tools/build-client.mjs`. The NSIS package is interactive, per-machine, supports choosing an install directory, creates Start Menu/desktop shortcuts, offers launch after setup, and does not delete app data during uninstall.
+
+## Important scope/status
+
+This is packaging infrastructure, not a completed GUI server installer. The current application is still a client-only Electron UI and the generated wizard does not provision or launch a Windows server service. It does not yet implement the master-password gate, edition/store/Admin/currency/account setup pages, prerequisites/download verification, LAN discovery, license summary, firewall consent, repair/upgrade orchestration, or installer-driven server bootstrap. The current TTY-only Admin bootstrap must not be called from a GUI installer. No default or embedded credentials are supplied. Until those flows and their tests exist, do not distribute this artifact as a production server installer or represent Phase 6 as complete.
+
+The Windows workflow verifies TypeScript and backend tests and checks that an EXE exists. It does not claim an Authenticode signature or exercise the wizard interactively. Signing requires a separately managed signing certificate/secret. A real server package must install and start the database/API as a Windows service, preserve its data on upgrade/uninstall, and implement GUI-safe provisioning using the existing Argon2id salted-hash helpers. Client installs must never include a store database.

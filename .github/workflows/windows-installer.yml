@@ -1,0 +1,43 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package:win
+      - name: Install smoke test on clean Windows runner
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter '*-Setup-*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'NSIS installer EXE was not produced.' }
+          $signature = Get-AuthenticodeSignature $installer.FullName
+          if ($signature.Status -ne 'NotSigned') { Write-Host "Signature status: $($signature.Status)" }
+          $run = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Installer returned $($run.ExitCode)" }
+          $app = Join-Path $env:ProgramFiles 'Infoflex/Infoflex.exe'
+          $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
+          if (-not (Test-Path $app)) { throw "Installed executable not found at $app" }
+          if (-not (Test-Path $uninstaller)) { throw 'Uninstaller was not created.' }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Uninstaller returned $($remove.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Infoflex-Windows-Installer
+          path: release/Infoflex-Setup-*.exe
+          if-no-files-found: error
