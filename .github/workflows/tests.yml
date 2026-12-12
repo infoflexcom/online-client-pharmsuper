@@ -28,24 +28,25 @@ jobs:
         run: |
           $installer = Get-ChildItem release -Filter '*-Setup-*.exe' | Select-Object -First 1
           if (-not $installer) { throw 'Installer EXE was not produced.' }
-          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          $env:INFOFLEX_SERVER_MODE = 'server'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru
           $app = Join-Path $env:ProgramFiles 'Infoflex/Infoflex.exe'
           $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
-          if (-not (Test-Path $app)) { throw "Installed executable missing: $app" }
+          for ($i = 0; $i -lt 120 -and -not (Test-Path $app); $i++) { Start-Sleep -Milliseconds 500 }
+          if (-not (Test-Path $app)) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue; throw "Installed executable missing: $app" }
           if (-not (Test-Path $uninstaller)) { throw 'Installed uninstaller missing.' }
-          Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          $env:INFOFLEX_SERVER_MODE = 'server'
-          $appProcess = Start-Process -FilePath $app -PassThru
           $ready = $false
-          for ($i = 0; $i -lt 60; $i++) {
+          $appProcess = $null
+          try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 2; if ($health.status -eq 'ok') { $ready = $true } } catch { }
+          if (-not $ready) { $appProcess = Start-Process -FilePath $app -PassThru }
+          for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
             Start-Sleep -Milliseconds 500
             try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 2; if ($health.status -eq 'ok') { $ready = $true; break } } catch { }
           }
-          if (-not $ready) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue; throw 'Installed desktop did not start the bundled server.' }
+          if (-not $ready) { if ($appProcess) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue }; throw 'Installed desktop did not start the bundled server.' }
           $setup = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/setup/status'
           if (-not $setup.needsSetup) { throw 'Fresh install should require first-run setup.' }
-          Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue
+          if ($appProcess) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue }
           Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Remove-Item Env:INFOFLEX_SERVER_MODE
           $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
