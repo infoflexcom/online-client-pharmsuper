@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import text from '../resources/en.json';
@@ -61,10 +61,16 @@ async function startLocalServer() {
   if (!existsSync(serverEntry)) throw new Error(text.serverMissing);
   const dataDirectory = join(app.getPath('userData'), 'data');
   mkdirSync(dataDirectory, { recursive: true });
+  const diagnosticsDirectory = process.env.INFOFLEX_DIAGNOSTICS_DIR;
+  let serverLogDescriptor: number | undefined;
+  if (diagnosticsDirectory) {
+    mkdirSync(diagnosticsDirectory, { recursive: true });
+    serverLogDescriptor = openSync(join(diagnosticsDirectory, 'server-output.log'), 'a');
+  }
   localServerProcess = spawn(process.execPath, [serverEntry], {
     cwd: appRoot,
     windowsHide: true,
-    stdio: 'ignore',
+    stdio: serverLogDescriptor === undefined ? 'ignore' : ['ignore', serverLogDescriptor, serverLogDescriptor],
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',

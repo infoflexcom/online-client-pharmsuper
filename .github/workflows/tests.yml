@@ -24,45 +24,21 @@ jobs:
         shell: pwsh
         run: |
           npm run package:win -- --publish never 2>&1 | Tee-Object -FilePath package-win.log
-          if ($LASTEXITCODE -ne 0) { Get-Content package-win.log -Tail 120; exit $LASTEXITCODE }
-      - name: Upload Windows build diagnostics
-        if: runner.os == 'Windows' && always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows-build-diagnostics
-          path: package-win.log
-          if-no-files-found: ignore
+          if ($LASTEXITCODE -ne 0) { Get-Content package-win.log -Tail 100; exit $LASTEXITCODE }
       - name: Windows install, first-run and uninstall smoke
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $installer = Get-ChildItem release -Filter '*-Setup-*.exe' | Select-Object -First 1
-          if (-not $installer) { throw 'Installer EXE was not produced.' }
-          $env:INFOFLEX_SERVER_MODE = 'server'
-          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru
-          $app = Join-Path $env:ProgramFiles 'Infoflex/Infoflex.exe'
-          $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
-          for ($i = 0; $i -lt 120 -and -not (Test-Path $app); $i++) { Start-Sleep -Milliseconds 500 }
-          if (-not (Test-Path $app)) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue; throw "Installed executable missing: $app" }
-          if (-not (Test-Path $uninstaller)) { throw 'Installed uninstaller missing.' }
-          $ready = $false
-          $appProcess = $null
-          try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 2; if ($health.status -eq 'ok') { $ready = $true } } catch { }
-          if (-not $ready) { $appProcess = Start-Process -FilePath $app -PassThru }
-          for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
-            Start-Sleep -Milliseconds 500
-            try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 2; if ($health.status -eq 'ok') { $ready = $true; break } } catch { }
-          }
-          if (-not $ready) { if ($appProcess) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue }; throw 'Installed desktop did not start the bundled server.' }
-          $setup = Invoke-RestMethod -Uri 'http://127.0.0.1:4310/api/setup/status'
-          if (-not $setup.needsSetup) { throw 'Fresh install should require first-run setup.' }
-          if ($appProcess) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue }
-          Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Remove-Item Env:INFOFLEX_SERVER_MODE
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with $($remove.ExitCode)" }
+        run: ./tools/windows-installer-smoke.ps1
+      - name: Upload Windows smoke diagnostics
+        if: runner.os == 'Windows' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-smoke-diagnostics-${{ github.run_id }}
+          path: windows-smoke-artifacts/**
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload Windows installer
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && success()
         uses: actions/upload-artifact@v4
         with:
           name: Infoflex-Windows-Installer
