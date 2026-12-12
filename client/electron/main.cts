@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import text from '../resources/en.json';
@@ -68,7 +68,9 @@ async function startLocalServer() {
     serverLogDescriptor = openSync(join(diagnosticsDirectory, 'server-output.log'), 'a');
   }
   localServerProcess = spawn(process.execPath, [serverEntry], {
-    cwd: appRoot,
+    // app.getAppPath() is app.asar in packaged builds, not a valid OS working directory.
+    // Use a real per-user directory; packaged migration paths are resolved from import.meta.url.
+    cwd: app.getPath('userData'),
     windowsHide: true,
     stdio: serverLogDescriptor === undefined ? 'ignore' : ['ignore', serverLogDescriptor, serverLogDescriptor],
     env: {
@@ -77,6 +79,9 @@ async function startLocalServer() {
       INFOFLEX_PORT: port,
       INFOFLEX_DB_PATH: process.env.INFOFLEX_DB_PATH || join(dataDirectory, 'infoflex.sqlite'),
     },
+  });
+  localServerProcess.once('error', (error) => {
+    if (diagnosticsDirectory) appendFileSync(join(diagnosticsDirectory, 'server-output.log'), `spawn error: ${error.stack ?? error.message}\n`);
   });
   const startedAt = Date.now();
   while (Date.now() - startedAt < 30_000) {
