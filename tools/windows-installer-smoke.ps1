@@ -41,14 +41,17 @@ try {
     try {
       $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4310/api/health' -TimeoutSec 3 -UseBasicParsing
       "$(Get-Date -Format o) HTTP $($response.StatusCode)`n$($response.Content)" | Add-Content $healthLog
-      if ($response.StatusCode -eq 200) { $healthy = $true; break }
+      $healthBody = $response.Content | ConvertFrom-Json
+      if ($response.StatusCode -eq 200 -and $healthBody.status -eq 'ok') { $healthy = $true; break }
+      "Unexpected health response body: $($response.Content)" | Add-Content $healthLog
     } catch { "$(Get-Date -Format o) $($_.Exception.Message)" | Add-Content $healthLog }
     Start-Sleep -Seconds 2
   }
   if (-not $healthy) { Get-NetTCPConnection -LocalPort 4310 -ErrorAction SilentlyContinue | Format-List * | Out-String -Width 300 | Set-Content (Join-Path $diag 'port-4310.txt'); throw 'Server health check failed after 60 seconds of retries.' }
   $setup = Invoke-WebRequest -Uri 'http://127.0.0.1:4310/api/setup/status' -TimeoutSec 5 -UseBasicParsing
   "setup_status=$($setup.StatusCode)`n$($setup.Content)" | Add-Content $healthLog
-  if ($setup.Content -notmatch 'needsSetup') { throw 'Setup status response did not contain needsSetup.' }
+  $setupBody = $setup.Content | ConvertFrom-Json
+  if ($setup.StatusCode -ne 200 -or $setupBody.needsSetup -ne $true -or $setupBody.localSetupAllowed -ne $true) { throw "Unexpected fresh-install setup status: $($setup.Content)" }
 } catch { $exitCode = 1; "SMOKE_ERROR: $($_ | Out-String)" | Add-Content $transcript }
 finally {
   Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'infoflex' -or $_.DisplayName -match 'infoflex' } | Format-List * | Out-String -Width 300 | Set-Content $serviceLog
