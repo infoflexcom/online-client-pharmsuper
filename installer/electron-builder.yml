@@ -25,7 +25,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Infoflex
-  runAfterFinish: true
+  runAfterFinish: false
   deleteAppDataOnUninstall: false
   differentialPackage: false
   include: installer/installer.nsh

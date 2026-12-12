@@ -33,8 +33,8 @@ try {
   if (Test-Path (Join-Path $env:ProgramFiles 'Infoflex')) { Get-ChildItem (Join-Path $env:ProgramFiles 'Infoflex') -Recurse -Force | Select-Object FullName,Length,Mode | Format-Table -AutoSize | Out-String -Width 300 | Set-Content $folderLog } else { 'Install folder missing' | Set-Content $folderLog }
   if (-not (Test-Path $app)) { if (-not $install.HasExited) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue }; throw "Installed executable missing at $app within 120 seconds; silent installer still running=$(-not $install.HasExited)." }
   if (-not $install.HasExited) { "Installer process $($install.Id) remains running after app files appeared (runAfterFinish may be holding process open)." | Add-Content (Join-Path $diag 'run-context.txt') }
-  $appProcess = Get-Process Infoflex -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $appProcess) { $appProcess = Start-Process -FilePath $app -PassThru }
+  Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  $appProcess = Start-Process -FilePath $app -PassThru
   $deadline = (Get-Date).AddSeconds(60)
   $healthy = $false
   while ((Get-Date) -lt $deadline) {
