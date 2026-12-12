@@ -118,7 +118,13 @@ async function openClient() {
   await window.loadURL(server.origin);
 }
 
-app.whenReady().then(openClient).catch(() => {
+app.whenReady().then(openClient).catch((error: unknown) => {
+  const diagnosticsDirectory = process.env.INFOFLEX_DIAGNOSTICS_DIR;
+  if (diagnosticsDirectory) {
+    mkdirSync(diagnosticsDirectory, { recursive: true });
+    const detail = error instanceof Error ? error.stack ?? error.message : String(error);
+    appendFileSync(join(diagnosticsDirectory, 'desktop-main.log'), `${new Date().toISOString()} ${detail}\n`);
+  }
   dialog.showErrorBox(text.appName, text.desktopError);
   app.quit();
 });
