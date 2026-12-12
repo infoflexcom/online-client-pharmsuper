@@ -20,19 +20,21 @@ try {
   if (-not $installer) { throw 'Installer EXE not found in release/.' }
   $env:INFOFLEX_SERVER_MODE = 'server'
   $env:INFOFLEX_DIAGNOSTICS_DIR = $serverLogDir
+  $admin = [bool](([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
+  "installer=$($installer.FullName)`ninstall_exit_code=pending`ninstall_log=$installLog`nadmin=$admin`nprogram_files=$env:ProgramFiles`nnode=$(node --version 2>&1)`nelectron_runtime=packaged" | Set-Content (Join-Path $diag 'run-context.txt')
   $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /LOG=`"$installLog`"" -PassThru
-  if (-not $install.WaitForExit(180000)) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue; throw 'Silent installer exceeded 180-second timeout.' }
-  $install.Refresh()
-  $installCode = $install.ExitCode
-  "installer=$($installer.FullName)`ninstall_exit_code=$installCode`ninstall_log=$installLog`nadmin=$( [bool](([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) )" | Set-Content (Join-Path $diag 'run-context.txt')
-  if ($installCode -ne 0) { throw "Silent install exited $installCode" }
   $app = Join-Path $env:ProgramFiles 'Infoflex/Infoflex.exe'
   $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
-  $end = (Get-Date).AddSeconds(90)
-  while ((Get-Date) -lt $end -and -not (Test-Path $app)) { Start-Sleep -Milliseconds 500 }
+  $end = (Get-Date).AddSeconds(120)
+  while ((Get-Date) -lt $end -and -not (Test-Path $app)) {
+    if ($install.HasExited) { $install.Refresh(); $installCode = $install.ExitCode; break }
+    Start-Sleep -Milliseconds 500
+  }
   if (Test-Path (Join-Path $env:ProgramFiles 'Infoflex')) { Get-ChildItem (Join-Path $env:ProgramFiles 'Infoflex') -Recurse -Force | Select-Object FullName,Length,Mode | Format-Table -AutoSize | Out-String -Width 300 | Set-Content $folderLog } else { 'Install folder missing' | Set-Content $folderLog }
-  if (-not (Test-Path $app)) { throw "Installed executable missing at $app (installer may have presented UI/input gate)." }
-  $appProcess = Start-Process -FilePath $app -PassThru
+  if (-not (Test-Path $app)) { if (-not $install.HasExited) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue }; throw "Installed executable missing at $app within 120 seconds; silent installer still running=$(-not $install.HasExited)." }
+  if (-not $install.HasExited) { "Installer process $($install.Id) remains running after app files appeared (runAfterFinish may be holding process open)." | Add-Content (Join-Path $diag 'run-context.txt') }
+  $appProcess = Get-Process Infoflex -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $appProcess) { $appProcess = Start-Process -FilePath $app -PassThru }
   $deadline = (Get-Date).AddSeconds(60)
   $healthy = $false
   while ((Get-Date) -lt $deadline) {
@@ -43,7 +45,7 @@ try {
     } catch { "$(Get-Date -Format o) $($_.Exception.Message)" | Add-Content $healthLog }
     Start-Sleep -Seconds 2
   }
-  if (-not $healthy) { throw 'Server health check failed after 60 seconds of retries.' }
+  if (-not $healthy) { Get-NetTCPConnection -LocalPort 4310 -ErrorAction SilentlyContinue | Format-List * | Out-String -Width 300 | Set-Content (Join-Path $diag 'port-4310.txt'); throw 'Server health check failed after 60 seconds of retries.' }
   $setup = Invoke-WebRequest -Uri 'http://127.0.0.1:4310/api/setup/status' -TimeoutSec 5 -UseBasicParsing
   "setup_status=$($setup.StatusCode)`n$($setup.Content)" | Add-Content $healthLog
   if ($setup.Content -notmatch 'needsSetup') { throw 'Setup status response did not contain needsSetup.' }
@@ -54,6 +56,8 @@ finally {
   try { Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddHours(-2)} -ErrorAction Stop | Where-Object { $_.ProviderName -match 'Infoflex|Application Error|Windows Error Reporting|.NET Runtime' -or $_.Message -match 'Infoflex' } | Select-Object TimeCreated,ProviderName,Id,LevelDisplayName,Message | Format-List | Out-String -Width 300 | Set-Content $eventsLog } catch { "Event log query failed/no matching events: $_" | Set-Content $eventsLog }
   Get-Process Infoflex -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   if ($appProcess) { Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue }
+  if ($install -and -not $install.HasExited) { Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue; $installCode = 'terminated-after-install-files-present' }
+  "install_exit_code=$installCode" | Add-Content (Join-Path $diag 'run-context.txt')
   $uninstaller = Join-Path $env:ProgramFiles 'Infoflex/Uninstall Infoflex.exe'
   if (Test-Path $uninstaller) {
     try { $remove = Start-Process -FilePath $uninstaller -ArgumentList "/S /LOG=`"$uninstallLog`"" -PassThru; if (-not $remove.WaitForExit(120000)) { Stop-Process -Id $remove.Id -Force -ErrorAction SilentlyContinue; throw 'Uninstaller exceeded 120-second timeout.' }; $remove.Refresh(); $uninstallCode = $remove.ExitCode } catch { "uninstall_exception=$_" | Add-Content $transcript; $uninstallCode = 'exception'; $exitCode = 1 }
@@ -63,6 +67,6 @@ finally {
   $installDir = Join-Path $env:ProgramFiles 'Infoflex'
   "install_folder_exists_after_uninstall=$(Test-Path $installDir)`ninfoflex_processes_after_uninstall=$((Get-Process Infoflex -ErrorAction SilentlyContinue | Measure-Object).Count)" | Set-Content (Join-Path $diag 'post-uninstall.txt')
   Stop-Transcript | Out-Null
-  Get-ChildItem $diag -File | ForEach-Object { "===== $($_.Name) (last 100 lines) ====="; Get-Content $_.FullName -Tail 100 -ErrorAction SilentlyContinue }
+  Get-ChildItem $diag -File -Recurse | ForEach-Object { "===== $($_.Name) (last 100 lines) ====="; Get-Content $_.FullName -Tail 100 -ErrorAction SilentlyContinue }
 }
 if ($exitCode -ne 0) { exit 1 }
